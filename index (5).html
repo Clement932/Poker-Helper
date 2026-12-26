@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Poker Master — Combinaisons &amp; Calculateur</title>
+    <!-- Tailwind CSS pour un design moderne, responsive et mobile-first -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #141a17;
+            min-height: 100vh;
+            color: #f8fafc;
+        }
+
+        /* Tapis vert classique inspiré de l'image de référence */
+        .poker-sheet {
+            background-color: #3b6e3c;
+            background-image: radial-gradient(circle at top center, rgba(255,255,255,0.06) 0%, transparent 70%);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.6);
+        }
+
+        /* Panneaux du calculateur */
+        .felt-panel {
+            background: linear-gradient(145deg, rgba(44, 88, 46, 0.92), rgba(29, 59, 31, 0.96));
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Carte blanche nette et contrastée (style de l'image) */
+        .mini-card {
+            background: #ffffff;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
+            border: 1px solid rgba(0, 0, 0, 0.08);
+            user-select: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+
+        .playing-card {
+            background: #ffffff;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.32), inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+            transition: transform 0.18s ease, box-shadow 0.18s ease;
+            user-select: none;
+        }
+
+        .playing-card:hover:not(.card-disabled):not(.card-static) {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
+        }
+
+        .card-slot-empty {
+            background: rgba(0, 0, 0, 0.24);
+            border: 2px dashed rgba(255, 255, 255, 0.3);
+            transition: all 0.2s ease;
+        }
+
+        .card-slot-empty:hover {
+            background: rgba(251, 191, 36, 0.18);
+            border-color: #fbbf24;
+        }
+
+        .card-slot-active {
+            border: 2px solid #fbbf24 !important;
+            box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.35) !important;
+        }
+
+        .card-winner-glow {
+            box-shadow: 0 0 0 2.5px #fbbf24, 0 0 16px rgba(251, 191, 36, 0.7) !important;
+        }
+
+        .card-disabled {
+            opacity: 0.22;
+            cursor: not-allowed !important;
+            filter: grayscale(85%);
+        }
+
+        .suit-red { color: #dc2626; }
+        .suit-black { color: #111827; }
+
+        .row-highlight {
+            background-color: rgba(251, 191, 36, 0.22) !important;
+            box-shadow: inset 0 0 0 2px #fbbf24;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fadeIn 0.22s ease-out forwards; }
+
+        /* Scrollbar discrète */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #141a17; }
+        ::-webkit-scrollbar-thumb { background: #3b6e3c; border-radius: 999px; }
+    </style>
+</head>
+<body class="antialiased selection:bg-amber-400 selection:text-slate-950 pb-10">
+
+    <!-- EN-TÊTE MOBILE-FRIENDLY AVEC 2 ONGLETS CLAIRS -->
+    <header class="sticky top-0 z-30 bg-[#141a17]/95 backdrop-blur-md border-b border-white/10">
+        <div class="max-w-3xl mx-auto px-3 sm:px-5 py-2.5">
+            <nav class="grid grid-cols-2 gap-1.5 bg-black/40 p-1 rounded-xl border border-white/10">
+                <button id="tab-btn-combos" onclick="switchTab('combos')"
+                    class="py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition-all bg-[#3b6e3c] text-white shadow">
+                    🃏 Combinaisons
+                </button>
+                <button id="tab-btn-calc" onclick="switchTab('calc')"
+                    class="py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition-all text-white/70 hover:text-white hover:bg-white/5">
+                    🏆 Qui a gagné ?
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- CONTENU PRINCIPAL -->
+    <main class="max-w-3xl mx-auto px-3 sm:px-5 pt-4 space-y-4">
+
+        <!-- Toast / Message -->
+        <div id="toast-message" class="hidden rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold border animate-fade-in"></div>
+
+        <!-- ================================================================= -->
+        <!-- ONGLET 1 : COMBINAISONS (STYLE TAPIS VERT DE L'IMAGE)             -->
+        <!-- ================================================================= -->
+        <section id="tab-combos" class="animate-fade-in">
+            <div class="poker-sheet rounded-2xl overflow-hidden">
+
+                <!-- En-tête vert façon fiche mémo -->
+                <div class="px-4 sm:px-6 pt-5 pb-3 border-b border-white/15 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-black tracking-tight text-white">
+                            Combinaisons au Poker
+                        </h1>
+                        <p class="text-[11px] sm:text-xs text-white/80 font-medium mt-0.5">
+                            Touchez une ligne pour voir la règle en 1 phrase
+                        </p>
+                    </div>
+                    <!-- Bouton d'inversion du classement -->
+                    <button id="sort-toggle-btn" onclick="toggleComboOrder()"
+                        class="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/25 hover:bg-black/40 border border-white/20 text-[11px] sm:text-xs font-bold text-white transition active:scale-95">
+                        <span id="sort-label">10 → 1 (Plus faible → Plus forte)</span>
+                        <span>⇅</span>
+                    </button>
+                </div>
+
+                <!-- Repère visuel de force (haut) -->
+                <div id="order-indicator-top" class="px-4 sm:px-6 py-1.5 bg-black/15 text-[11px] font-bold text-white/80 flex items-center justify-between border-b border-white/10">
+                    <span>▼ Plus faible</span>
+                    <span class="text-amber-200">#1 = la plus forte</span>
+                </div>
+
+                <!-- Liste des 10 combinaisons -->
+                <div id="combos-list" class="divide-y divide-white/10"></div>
+
+                <!-- Repère visuel de force (bas) -->
+                <div id="order-indicator-bottom" class="px-4 sm:px-6 py-1.5 bg-black/15 text-[11px] font-bold text-amber-200 flex items-center justify-between border-t border-white/10">
+                    <span>▲ Plus forte</span>
+                    <span class="text-white/75">Texas Hold'em</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- ONGLET 2 : QUI A GAGNÉ ? (CALCULATEUR TEXAS HOLD'EM)              -->
+        <!-- ================================================================= -->
+        <section id="tab-calc" class="hidden space-y-4 animate-fade-in">
+
+            <!-- Contrôles rapides -->
+            <div class="felt-panel rounded-2xl p-3.5 sm:p-5 space-y-3">
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <span class="block text-[11px] uppercase tracking-wider font-bold text-amber-300">Nombre de joueurs</span>
+                        <div class="flex items-center gap-2 mt-1">
+                            <button onclick="changePlayerCount(-1)" class="w-9 h-9 rounded-lg bg-black/35 hover:bg-white/10 border border-white/20 font-black text-lg text-white active:scale-95">−</button>
+                            <span id="player-count-display" class="w-7 text-center font-black text-xl text-white">4</span>
+                            <button onclick="changePlayerCount(1)" class="w-9 h-9 rounded-lg bg-black/35 hover:bg-white/10 border border-white/20 font-black text-lg text-white active:scale-95">+</button>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap justify-end gap-1.5">
+                        <button onclick="dealRandom()" class="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow active:scale-95">
+                            🎲 Distribuer
+                        </button>
+                        <button onclick="completeBoardRandom()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold border border-white/15 active:scale-95">
+                            🃏 Compléter le tableau
+                        </button>
+                        <button onclick="resetGame()" class="px-3 py-2 rounded-xl bg-red-600/85 hover:bg-red-500 text-white text-xs font-bold border border-white/15 active:scale-95">
+                            🔄 Réinitialiser
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bandeau du gagnant -->
+            <div id="winner-banner" class="hidden rounded-2xl p-4 sm:p-5 bg-[#2a542b] border-2 border-amber-400 shadow-xl animate-fade-in">
+                <div class="flex flex-col gap-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <div class="inline-block px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider mb-1.5">
+                                🏆 Gagnant
+                            </div>
+                            <h2 id="winner-title" class="text-lg sm:text-xl font-black text-white leading-tight"></h2>
+                            <p id="winner-hand-desc" class="text-sm font-bold text-amber-300 mt-0.5"></p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <div id="winner-best-cards" class="flex items-center gap-1.5"></div>
+                        <button onclick="openWinningHandInCombos()"
+                            class="px-3 py-2 rounded-lg bg-black/35 hover:bg-black/55 border border-amber-400/50 text-xs font-bold text-amber-200 transition active:scale-95">
+                            Voir dans Combinaisons →
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cartes communes (Tableau / Board) -->
+            <div class="felt-panel rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h3 class="text-sm sm:text-base font-extrabold text-white">Tableau (0 à 5 cartes)</h3>
+                        <p class="text-[11px] text-white/70">Flop (3) · Turn (1) · River (1)</p>
+                    </div>
+                    <button onclick="clearBoard()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white">
+                        Vider
+                    </button>
+                </div>
+                <div id="board-slots-container" class="flex items-center justify-center gap-1.5 sm:gap-2.5"></div>
+            </div>
+
+            <!-- Liste des joueurs -->
+            <div id="players-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+
+            <!-- Classement complet -->
+            <div id="ranking-section" class="hidden felt-panel rounded-2xl p-4 animate-fade-in">
+                <h3 class="text-sm sm:text-base font-extrabold text-white mb-3">Classement de la main</h3>
+                <div id="ranking-list" class="space-y-2"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODALE / TIROIR SÉLECTEUR DES 52 CARTES -->
+    <div id="card-picker-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm sm:p-4">
+        <div class="felt-panel rounded-t-2xl sm:rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden border border-amber-400/35 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-white/15 bg-black/25">
+                <div>
+                    <h3 id="picker-title" class="text-sm sm:text-base font-extrabold text-white">Choisir une carte</h3>
+                    <p class="text-[11px] text-white/70">Les cartes déjà utilisées sont grisées.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="picker-clear-btn" onclick="clearSelectedSlot()" class="hidden px-2.5 py-1.5 rounded-lg bg-red-500/25 hover:bg-red-500/40 text-red-100 text-xs font-bold border border-red-400/40">
+                        Retirer
+                    </button>
+                    <button onclick="closeCardPicker()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold flex items-center justify-center">
+                        ✕
+                    </button>
+                </div>
+            </div>
+            <div id="picker-grid" class="p-3 sm:p-4 overflow-y-auto space-y-2.5"></div>
+        </div>
+    </div>
+
+    <script>
+        /* =====================================================================
+           CONSTANTES DES CARTES (K, Q, J, A POUR CORRESPONDRE À L'IMAGE)
+           ===================================================================== */
+        const SUITS = [
+            { code: 's', name: 'Pique', symbol: '♠', color: 'suit-black' },
+            { code: 'h', name: 'Cœur', symbol: '♥', color: 'suit-red' },
+            { code: 'd', name: 'Carreau', symbol: '♦', color: 'suit-red' },
+            { code: 'c', name: 'Trèfle', symbol: '♣', color: 'suit-black' }
+        ];
+        const SUIT_BY_CODE = Object.fromEntries(SUITS.map(s => [s.code, s]));
+
+        const RANKS = [
+            { value: 14, label: 'A', name: 'As', plural: 'As' },
+            { value: 13, label: 'K', name: 'Roi', plural: 'Rois' },
+            { value: 12, label: 'Q', name: 'Dame', plural: 'Dames' },
+            { value: 11, label: 'J', name: 'Valet', plural: 'Valets' },
+            { value: 10, label: '10', name: '10', plural: '10' },
+            { value: 9, label: '9', name: '9', plural: '9' },
+            { value: 8, label: '8', name: '8', plural: '8' },
+            { value: 7, label: '7', name: '7', plural: '7' },
+            { value: 6, label: '6', name: '6', plural: '6' },
+            { value: 5, label: '5', name: '5', plural: '5' },
+            { value: 4, label: '4', name: '4', plural: '4' },
+            { value: 3, label: '3', name: '3', plural: '3' },
+            { value: 2, label: '2', name: '2', plural: '2' }
+        ];
+        const RANK_BY_VAL = Object.fromEntries(RANKS.map(r => [r.value, r]));
+
+        /* =====================================================================
+           LES 10 COMBINAISONS — EXEMPLES EXACTEMENT IDENTIQUES À L'IMAGE
+           ===================================================================== */
+        const TEN_HANDS = [
+            {
+                rank: 10,
+                scoreCat: 1,
+                name: 'Carte forte',
+                tip: 'Aucune combinaison : la carte la plus haute l’emporte.',
+                cards: [{rank:13,suit:'c'},{rank:7,suit:'d'},{rank:11,suit:'c'},{rank:2,suit:'h'},{rank:10,suit:'s'}]
+            },
+            {
+                rank: 9,
+                scoreCat: 2,
+                name: 'Une paire',
+                tip: '2 cartes de même valeur (ex : deux 9).',
+                cards: [{rank:9,suit:'h'},{rank:9,suit:'s'},{rank:11,suit:'d'},{rank:2,suit:'h'},{rank:13,suit:'c'}]
+            },
+            {
+                rank: 8,
+                scoreCat: 3,
+                name: 'Deux paires',
+                tip: '2 paires différentes (ex : deux 9 et deux Valets).',
+                cards: [{rank:9,suit:'h'},{rank:9,suit:'s'},{rank:11,suit:'d'},{rank:11,suit:'c'},{rank:2,suit:'h'}]
+            },
+            {
+                rank: 7,
+                scoreCat: 4,
+                name: 'Brelan',
+                tip: '3 cartes de même valeur (ex : trois Rois).',
+                cards: [{rank:13,suit:'c'},{rank:13,suit:'h'},{rank:13,suit:'s'},{rank:2,suit:'h'},{rank:10,suit:'s'}]
+            },
+            {
+                rank: 6,
+                scoreCat: 5,
+                name: 'Quinte',
+                tip: '5 cartes qui se suivent, de symboles différents.',
+                cards: [{rank:7,suit:'c'},{rank:8,suit:'h'},{rank:9,suit:'s'},{rank:10,suit:'d'},{rank:11,suit:'c'}]
+            },
+            {
+                rank: 5,
+                scoreCat: 6,
+                name: 'Couleur',
+                tip: '5 cartes du même symbole (ici 5 cœurs).',
+                cards: [{rank:2,suit:'h'},{rank:9,suit:'h'},{rank:11,suit:'h'},{rank:8,suit:'h'},{rank:13,suit:'h'}]
+            },
+            {
+                rank: 4,
+                scoreCat: 7,
+                name: 'Full',
+                tip: 'Un brelan (3 pareilles) + une paire (2 pareilles).',
+                cards: [{rank:13,suit:'c'},{rank:13,suit:'h'},{rank:13,suit:'s'},{rank:9,suit:'h'},{rank:9,suit:'s'}]
+            },
+            {
+                rank: 3,
+                scoreCat: 8,
+                name: 'Carré',
+                tip: '4 cartes de même valeur (ex : quatre As).',
+                cards: [{rank:14,suit:'h'},{rank:14,suit:'s'},{rank:14,suit:'d'},{rank:14,suit:'c'},{rank:9,suit:'h'}]
+            },
+            {
+                rank: 2,
+                scoreCat: 9,
+                name: 'Quinte flush',
+                tip: '5 cartes qui se suivent, toutes du même symbole.',
+                cards: [{rank:9,suit:'h'},{rank:10,suit:'h'},{rank:11,suit:'h'},{rank:12,suit:'h'},{rank:13,suit:'h'}]
+            },
+            {
+                rank: 1,
+                scoreCat: 10,
+                name: 'Quinte flush royale',
+                tip: '10, Valet, Dame, Roi et As du même symbole : imbattable !',
+                cards: [{rank:10,suit:'h'},{rank:11,suit:'h'},{rank:12,suit:'h'},{rank:13,suit:'h'},{rank:14,suit:'h'}]
+            }
+        ];
+
+        const state = {
+            orderAsc: true, // true = 10 -> 1 (comme l'image), false = 1 -> 10
+            expandedRank: null,
+            highlightedRank: null,
+            playerCount: 4,
+            board: [null, null, null, null, null],
+            players: Array.from({ length: 10 }, (_, i) => ({
+                id: i + 1,
+                name: `Joueur ${i + 1}`,
+                cards: [null, null]
+            })),
+            activeSlot: null,
+            lastResults: null
+        };
+
+        /* =====================================================================
+           UTILITAIRES
+           ===================================================================== */
+        function cardId(c) { return `${c.rank}${c.suit}`; }
+
+        function getUsedCardIds() {
+            const used = new Set();
+            state.board.forEach(c => { if (c) used.add(cardId(c)); });
+            for (let i = 0; i < state.playerCount; i++) {
+                state.players[i].cards.forEach(c => { if (c) used.add(cardId(c)); });
+            }
+            return used;
+        }
+
+        function createDeck() {
+            const deck = [];
+            for (const s of SUITS) {
+                for (const r of RANKS) deck.push({ rank: r.value, suit: s.code });
+            }
+            return deck;
+        }
+
+        // Carte compacte identique au style de l'image (rang en haut, symbole en bas)
+        function renderMiniCardHTML(card, sizeClass = 'w-9 h-12 sm:w-11 sm:h-14 text-sm sm:text-base') {
+            const r = RANK_BY_VAL[card.rank];
+            const s = SUIT_BY_CODE[card.suit];
+            return `
+                <div class="mini-card ${sizeClass} ${s.color}">
+                    <span class="font-extrabold tracking-tighter">${r.label}</span>
+                    <span class="text-[0.95em] mt-0.5">${s.symbol}</span>
+                </div>
+            `;
+        }
+
+        function renderCardHTML(card, size = 'md', highlight = false) {
+            const r = RANK_BY_VAL[card.rank];
+            const s = SUIT_BY_CODE[card.suit];
+            const sizes = {
+                xs: 'w-8 h-11 text-xs',
+                sm: 'w-10 h-14 text-sm',
+                md: 'w-12 h-17 sm:w-14 sm:h-20 text-base sm:text-lg'
+            };
+            return `
+                <div class="playing-card card-static ${sizes[size]} ${s.color} ${highlight ? 'card-winner-glow' : ''} flex flex-col items-center justify-center leading-none shrink-0 py-1">
+                    <span class="font-extrabold">${r.label}</span>
+                    <span class="text-[1.05em] mt-0.5">${s.symbol}</span>
+                </div>
+            `;
+        }
+
+        function showToast(msg, type = 'info') {
+            const el = document.getElementById('toast-message');
+            el.className = 'rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold border animate-fade-in ';
+            el.className += type === 'warning'
+                ? 'bg-amber-950/85 border-amber-400/50 text-amber-200'
+                : 'bg-emerald-950/85 border-emerald-400/40 text-emerald-100';
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+        }
+
+        /* =====================================================================
+           NAVIGATION
+           ===================================================================== */
+        function switchTab(tab) {
+            const combosSec = document.getElementById('tab-combos');
+            const calcSec = document.getElementById('tab-calc');
+            const btnCombos = document.getElementById('tab-btn-combos');
+            const btnCalc = document.getElementById('tab-btn-calc');
+
+            const activeCls = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition-all bg-[#3b6e3c] text-white shadow';
+            const idleCls = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition-all text-white/70 hover:text-white hover:bg-white/5';
+
+            if (tab === 'combos') {
+                combosSec.classList.remove('hidden');
+                calcSec.classList.add('hidden');
+                btnCombos.className = activeCls;
+                btnCalc.className = idleCls;
+            } else {
+                combosSec.classList.add('hidden');
+                calcSec.classList.remove('hidden');
+                btnCombos.className = idleCls;
+                btnCalc.className = activeCls;
+            }
+        }
+
+        /* =====================================================================
+           ONGLET 1 : LISTE DES 10 COMBINAISONS (TAPIS VERT)
+           ===================================================================== */
+        function toggleComboOrder() {
+            state.orderAsc = !state.orderAsc;
+            renderCombos();
+        }
+
+        function toggleComboTip(rank) {
+            state.expandedRank = state.expandedRank === rank ? null : rank;
+            renderCombos();
+        }
+
+        function renderCombos() {
+            const labelEl = document.getElementById('sort-label');
+            const topInd = document.getElementById('order-indicator-top');
+            const botInd = document.getElementById('order-indicator-bottom');
+
+            if (state.orderAsc) {
+                labelEl.textContent = '10 → 1 (Plus faible → Plus forte)';
+                topInd.innerHTML = '<span>▼ Plus faible</span><span class="text-amber-200">#1 = la plus forte</span>';
+                botInd.innerHTML = '<span>▲ Plus forte</span><span class="text-white/75">Texas Hold\'em</span>';
+            } else {
+                labelEl.textContent = '1 → 10 (Plus forte → Plus faible)';
+                topInd.innerHTML = '<span class="text-amber-200">▲ Plus forte</span><span class="text-white/80">#1 = la plus forte</span>';
+                botInd.innerHTML = '<span>▼ Plus faible</span><span class="text-white/75">Texas Hold\'em</span>';
+            }
+
+            const ordered = state.orderAsc ? [...TEN_HANDS] : [...TEN_HANDS].reverse();
+            const listEl = document.getElementById('combos-list');
+
+            listEl.innerHTML = ordered.map(h => {
+                const isOpen = state.expandedRank === h.rank;
+                const isHighlighted = state.highlightedRank === h.rank;
+                const badgeStyle = h.rank === 1
+                    ? 'bg-amber-400 text-slate-950'
+                    : h.rank <= 3
+                        ? 'bg-amber-300/90 text-slate-950'
+                        : 'bg-black/30 text-white border border-white/20';
+
+                return `
+                    <div id="combo-row-${h.rank}" class="${isHighlighted ? 'row-highlight' : ''}">
+                        <button type="button" onclick="toggleComboTip(${h.rank})"
+                            class="w-full px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-left hover:bg-black/10 transition active:bg-black/20">
+                            <!-- Badge + Nom -->
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg shrink-0 flex items-center justify-center text-[11px] sm:text-xs font-black ${badgeStyle}">
+                                    #${h.rank}
+                                </span>
+                                <span class="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">
+                                    ${h.name}
+                                </span>
+                            </div>
+
+                            <!-- 5 cartes blanches côte à côte (adaptées même à 320px) -->
+                            <div class="grid grid-cols-5 gap-1 sm:gap-1.5 w-full sm:w-auto max-w-[260px] sm:max-w-none pl-9 sm:pl-0">
+                                ${h.cards.map(c => renderMiniCardHTML(c, 'w-full h-11 sm:w-11 sm:h-14 text-xs sm:text-base')).join('')}
+                            </div>
+                        </button>
+                        ${isOpen ? `
+                            <div class="px-4 sm:px-6 pb-3 -mt-0.5 text-xs sm:text-sm font-medium text-amber-100 bg-black/15 animate-fade-in">
+                                💡 ${h.tip}
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function openWinningHandInCombos() {
+            if (!state.lastResults || state.lastResults.winners.length === 0) return;
+            const scoreCat = state.lastResults.winners[0].eval.score[0];
+            const found = TEN_HANDS.find(h => h.scoreCat === scoreCat);
+            if (found) {
+                state.highlightedRank = found.rank;
+                state.expandedRank = found.rank;
+                renderCombos();
+                switchTab('combos');
+                setTimeout(() => {
+                    const row = document.getElementById(`combo-row-${found.rank}`);
+                    if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 80);
+            }
+        }
+
+        /* =====================================================================
+           ONGLET 2 : CALCULATEUR DE PARTIE
+           ===================================================================== */
+        function renderBoard() {
+            const winCards = new Set();
+            if (state.lastResults && state.lastResults.winners.length > 0) {
+                state.lastResults.winners.forEach(w => {
+                    if (w.eval && w.eval.bestCards) {
+                        w.eval.bestCards.forEach(c => winCards.add(cardId(c)));
+                    }
+                });
+            }
+
+            const container = document.getElementById('board-slots-container');
+            const labels = ['Flop 1', 'Flop 2', 'Flop 3', 'Turn', 'River'];
+            container.innerHTML = state.board.map((card, i) => {
+                const isActive = state.activeSlot && state.activeSlot.type === 'board' && state.activeSlot.index === i;
+                if (card) {
+                    return `
+                        <button type="button" onclick="openCardPicker('board', ${i})"
+                            class="focus:outline-none rounded-lg ${isActive ? 'card-slot-active' : ''}" aria-label="${labels[i]}">
+                            ${renderCardHTML(card, 'md', winCards.has(cardId(card)))}
+                        </button>
+                    `;
+                }
+                return `
+                    <button type="button" onclick="openCardPicker('board', ${i})"
+                        class="card-slot-empty ${isActive ? 'card-slot-active' : ''} w-12 h-16 sm:w-14 sm:h-20 rounded-lg flex flex-col items-center justify-center text-white/60">
+                        <span class="text-lg font-bold leading-none">+</span>
+                        <span class="text-[9px] font-semibold mt-0.5">${i < 3 ? 'F' : i === 3 ? 'T' : 'R'}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderPlayers() {
+            document.getElementById('player-count-display').textContent = state.playerCount;
+            const grid = document.getElementById('players-grid');
+
+            const winnerIds = new Set();
+            const evalById = {};
+            if (state.lastResults) {
+                state.lastResults.winners.forEach(w => winnerIds.add(w.player.id));
+                state.lastResults.ranking.forEach(r => evalById[r.player.id] = r);
+            }
+
+            let html = '';
+            for (let i = 0; i < state.playerCount; i++) {
+                const p = state.players[i];
+                const isWinner = winnerIds.has(p.id);
+                const info = evalById[p.id];
+                const winCards = new Set();
+                if (isWinner && info && info.eval && info.eval.bestCards) {
+                    info.eval.bestCards.forEach(c => winCards.add(cardId(c)));
+                }
+
+                html += `
+                    <div class="rounded-2xl p-3.5 relative ${isWinner ? 'bg-[#2a542b] border-2 border-amber-400 shadow-lg' : 'felt-panel'}">
+                        ${isWinner ? `<span class="absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase">🏆 Gagnant</span>` : ''}
+                        <div class="flex items-center justify-between gap-2 mb-2.5">
+                            <input type="text" value="${p.name.replace(/"/g, '&quot;')}"
+                                onchange="updatePlayerName(${i}, this.value)"
+                                class="bg-transparent hover:bg-white/5 focus:bg-black/30 rounded-lg px-2 py-1 text-sm font-bold text-white outline-none w-full"
+                                aria-label="Nom du joueur ${i + 1}">
+                            ${info && info.eval ? `<span class="text-xs font-bold px-2 py-0.5 rounded bg-black/35 text-white/90">#${info.place}</span>` : ''}
+                        </div>
+                        <div class="flex items-center justify-center gap-3">
+                            ${[0, 1].map(ci => {
+                                const card = p.cards[ci];
+                                const isActive = state.activeSlot && state.activeSlot.type === 'player' && state.activeSlot.index === i && state.activeSlot.cardIndex === ci;
+                                if (card) {
+                                    return `
+                                        <button type="button" onclick="openCardPicker('player', ${i}, ${ci})"
+                                            class="focus:outline-none rounded-lg ${isActive ? 'card-slot-active' : ''}">
+                                            ${renderCardHTML(card, 'md', winCards.has(cardId(card)))}
+                                        </button>
+                                    `;
+                                }
+                                return `
+                                    <button type="button" onclick="openCardPicker('player', ${i}, ${ci})"
+                                        class="card-slot-empty ${isActive ? 'card-slot-active' : ''} w-12 h-16 sm:w-14 sm:h-20 rounded-lg flex items-center justify-center text-white/60">
+                                        <span class="text-lg font-bold">+</span>
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+                        <div class="mt-2.5 text-center min-h-[18px]">
+                            ${info && info.eval
+                                ? `<span class="text-xs font-semibold ${isWinner ? 'text-amber-300' : 'text-white/85'}">${info.eval.name}</span>`
+                                : `<span class="text-[11px] text-white/45 italic">2 cartes à choisir</span>`
+                            }
+                        </div>
+                    </div>
+                `;
+            }
+            grid.innerHTML = html;
+        }
+
+        function changePlayerCount(delta) {
+            const next = state.playerCount + delta;
+            if (next < 2 || next > 10) return;
+            state.playerCount = next;
+            evaluateAndShowWinner(false);
+        }
+
+        function updatePlayerName(index, val) {
+            state.players[index].name = val.trim() || `Joueur ${index + 1}`;
+            if (state.lastResults) evaluateAndShowWinner(false);
+        }
+
+        function openCardPicker(type, index, cardIndex = null) {
+            state.activeSlot = { type, index, cardIndex };
+            const currentCard = type === 'board' ? state.board[index] : state.players[index].cards[cardIndex];
+            const used = getUsedCardIds();
+
+            const labels = ['Flop 1', 'Flop 2', 'Flop 3', 'Turn', 'River'];
+            document.getElementById('picker-title').textContent = type === 'board'
+                ? `Tableau — ${labels[index]}`
+                : `${state.players[index].name} — Carte ${cardIndex + 1}`;
+
+            const clearBtn = document.getElementById('picker-clear-btn');
+            currentCard ? clearBtn.classList.remove('hidden') : clearBtn.classList.add('hidden');
+
+            const grid = document.getElementById('picker-grid');
+            grid.innerHTML = SUITS.map(s => `
+                <div class="bg-black/25 rounded-xl p-2.5 border border-white/10">
+                    <div class="flex items-center gap-1.5 mb-2 text-xs font-bold ${s.code === 'h' || s.code === 'd' ? 'text-red-400' : 'text-white'}">
+                        <span class="text-base">${s.symbol}</span><span>${s.name}</span>
+                    </div>
+                    <div class="grid grid-cols-7 sm:grid-cols-13 gap-1">
+                        ${RANKS.map(r => {
+                            const cid = `${r.value}${s.code}`;
+                            const isCurrent = currentCard && cardId(currentCard) === cid;
+                            const isUsed = used.has(cid) && !isCurrent;
+                            return `
+                                <button type="button" ${isUsed ? 'disabled' : `onclick="selectCard(${r.value}, '${s.code}')"`}
+                                    class="playing-card h-11 sm:h-12 flex flex-col items-center justify-center leading-none ${s.color} ${isUsed ? 'card-disabled' : 'cursor-pointer'} ${isCurrent ? 'ring-2 ring-amber-400' : ''}">
+                                    <span class="text-xs font-extrabold">${r.label}</span>
+                                    <span class="text-[11px]">${s.symbol}</span>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `).join('');
+
+            const modal = document.getElementById('card-picker-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            renderBoard();
+            renderPlayers();
+        }
+
+        function closeCardPicker() {
+            state.activeSlot = null;
+            const modal = document.getElementById('card-picker-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            renderBoard();
+            renderPlayers();
+        }
+
+        function selectCard(rank, suit) {
+            if (!state.activeSlot) return;
+            const card = { rank, suit };
+            if (state.activeSlot.type === 'board') state.board[state.activeSlot.index] = card;
+            else state.players[state.activeSlot.index].cards[state.activeSlot.cardIndex] = card;
+            closeCardPicker();
+            evaluateAndShowWinner(false);
+        }
+
+        function clearSelectedSlot() {
+            if (!state.activeSlot) return;
+            if (state.activeSlot.type === 'board') state.board[state.activeSlot.index] = null;
+            else state.players[state.activeSlot.index].cards[state.activeSlot.cardIndex] = null;
+            closeCardPicker();
+            evaluateAndShowWinner(false);
+        }
+
+        function clearBoard() {
+            state.board = [null, null, null, null, null];
+            evaluateAndShowWinner(false);
+        }
+
+        function resetGame() {
+            state.board = [null, null, null, null, null];
+            for (let i = 0; i < state.players.length; i++) state.players[i].cards = [null, null];
+            state.lastResults = null;
+            hideResultsUI();
+            renderBoard();
+            renderPlayers();
+            showToast('Table réinitialisée.', 'info');
+        }
+
+        function completeBoardRandom() {
+            const used = getUsedCardIds();
+            const deck = createDeck().filter(c => !used.has(cardId(c)));
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            let added = 0;
+            for (let i = 0; i < 5; i++) {
+                if (!state.board[i] && deck.length > 0) {
+                    state.board[i] = deck.pop();
+                    added++;
+                }
+            }
+            if (added === 0) {
+                showToast('Le tableau a déjà 5 cartes.', 'warning');
+                return;
+            }
+            evaluateAndShowWinner(false);
+        }
+
+        function dealRandom() {
+            const deck = createDeck();
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            let ptr = 0;
+            for (let i = 0; i < 5; i++) state.board[i] = deck[ptr++];
+            for (let i = 0; i < state.playerCount; i++) state.players[i].cards = [deck[ptr++], deck[ptr++]];
+            evaluateAndShowWinner(true);
+        }
+
+        /* =====================================================================
+           MOTEUR D'ÉVALUATION TEXAS HOLD'EM (EXACT)
+           ===================================================================== */
+        function getCombinations(arr, k) {
+            const res = [];
+            function go(start, cur) {
+                if (cur.length === k) { res.push([...cur]); return; }
+                for (let i = start; i < arr.length; i++) { cur.push(arr[i]); go(i + 1, cur); cur.pop(); }
+            }
+            go(0, []);
+            return res;
+        }
+
+        function compareScoreArrays(a, b) {
+            const len = Math.max(a.length, b.length);
+            for (let i = 0; i < len; i++) {
+                if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0);
+            }
+            return 0;
+        }
+
+        function checkStraight(uniqueDesc) {
+            if (uniqueDesc.length < 5) return 0;
+            for (let i = 0; i <= uniqueDesc.length - 5; i++) {
+                if (uniqueDesc[i] - uniqueDesc[i + 4] === 4) return uniqueDesc[i];
+            }
+            if (uniqueDesc.includes(14) && uniqueDesc.includes(5) && uniqueDesc.includes(4) && uniqueDesc.includes(3) && uniqueDesc.includes(2)) {
+                return 5; // Roue A-2-3-4-5
+            }
+            return 0;
+        }
+
+        function evaluateFiveCards(cards) {
+            const sorted = [...cards].sort((a, b) => b.rank - a.rank);
+            const ranks = sorted.map(c => c.rank);
+            const isFlush = sorted.every(c => c.suit === sorted[0].suit);
+            const uniqueRanks = [...new Set(ranks)].sort((a, b) => b - a);
+            const straightHigh = checkStraight(uniqueRanks);
+
+            const counts = {};
+            ranks.forEach(r => counts[r] = (counts[r] || 0) + 1);
+            const groups = Object.keys(counts).map(r => ({ rank: +r, count: counts[r] }))
+                .sort((a, b) => b.count - a.count || b.rank - a.rank);
+
+            if (isFlush && straightHigh === 14) return { score: [10, 14], name: 'Quinte flush royale', bestCards: sorted };
+            if (isFlush && straightHigh > 0) return { score: [9, straightHigh], name: `Quinte flush (hauteur ${RANK_BY_VAL[straightHigh].name})`, bestCards: sorted };
+            if (groups[0].count === 4) return { score: [8, groups[0].rank, groups[1].rank], name: `Carré de ${RANK_BY_VAL[groups[0].rank].plural}`, bestCards: sorted };
+            if (groups[0].count === 3 && groups[1].count === 2) return { score: [7, groups[0].rank, groups[1].rank], name: `Full (${RANK_BY_VAL[groups[0].rank].plural} par les ${RANK_BY_VAL[groups[1].rank].plural})`, bestCards: sorted };
+            if (isFlush) return { score: [6, ...ranks], name: `Couleur (hauteur ${RANK_BY_VAL[ranks[0]].name})`, bestCards: sorted };
+            if (straightHigh > 0) return { score: [5, straightHigh], name: `Quinte (hauteur ${RANK_BY_VAL[straightHigh].name})`, bestCards: sorted };
+            if (groups[0].count === 3) return { score: [4, groups[0].rank, ...groups.slice(1).map(g => g.rank)], name: `Brelan de ${RANK_BY_VAL[groups[0].rank].plural}`, bestCards: sorted };
+            if (groups[0].count === 2 && groups[1].count === 2) {
+                const hi = Math.max(groups[0].rank, groups[1].rank);
+                const lo = Math.min(groups[0].rank, groups[1].rank);
+                return { score: [3, hi, lo, groups[2].rank], name: `Deux paires (${RANK_BY_VAL[hi].plural} et ${RANK_BY_VAL[lo].plural})`, bestCards: sorted };
+            }
+            if (groups[0].count === 2) return { score: [2, groups[0].rank, ...groups.slice(1).map(g => g.rank)], name: `Une paire de ${RANK_BY_VAL[groups[0].rank].plural}`, bestCards: sorted };
+            return { score: [1, ...ranks], name: `Carte forte : ${RANK_BY_VAL[ranks[0]].name}`, bestCards: sorted };
+        }
+
+        function evaluateAvailableCards(cards) {
+            if (cards.length >= 5) {
+                let best = null;
+                for (const combo of getCombinations(cards, 5)) {
+                    const ev = evaluateFiveCards(combo);
+                    if (!best || compareScoreArrays(ev.score, best.score) > 0) best = ev;
+                }
+                return best;
+            }
+            const sorted = [...cards].sort((a, b) => b.rank - a.rank);
+            if (sorted.length === 2 && sorted[0].rank === sorted[1].rank) {
+                return { score: [2, sorted[0].rank], name: `Une paire de ${RANK_BY_VAL[sorted[0].rank].plural}`, bestCards: sorted };
+            }
+            return { score: [1, ...sorted.map(c => c.rank)], name: `Carte forte : ${RANK_BY_VAL[sorted[0].rank].name}`, bestCards: sorted };
+        }
+
+        function hideResultsUI() {
+            document.getElementById('winner-banner').classList.add('hidden');
+            document.getElementById('ranking-section').classList.add('hidden');
+        }
+
+        function evaluateAndShowWinner(manual) {
+            const activeBoard = state.board.filter(Boolean);
+            const activePlayers = [];
+            for (let i = 0; i < state.playerCount; i++) {
+                const p = state.players[i];
+                const pc = p.cards.filter(Boolean);
+                if (pc.length === 2) activePlayers.push({ player: p, cards: [...pc, ...activeBoard] });
+            }
+
+            if (activePlayers.length < 2) {
+                state.lastResults = null;
+                hideResultsUI();
+                renderBoard();
+                renderPlayers();
+                if (manual) showToast('Attribuez 2 cartes à au moins 2 joueurs.', 'warning');
+                return;
+            }
+
+            const evaluated = activePlayers.map(item => ({ player: item.player, eval: evaluateAvailableCards(item.cards) }));
+            evaluated.sort((a, b) => compareScoreArrays(b.eval.score, a.eval.score));
+
+            const ranking = [];
+            for (let i = 0; i < evaluated.length; i++) {
+                let place = 1;
+                if (i > 0) {
+                    const prev = ranking[i - 1];
+                    place = compareScoreArrays(evaluated[i].eval.score, prev.eval.score) === 0 ? prev.place : i + 1;
+                }
+                ranking.push({ ...evaluated[i], place });
+            }
+
+            const winners = ranking.filter(r => r.place === 1);
+            state.lastResults = { ranking, winners };
+
+            const titleEl = document.getElementById('winner-title');
+            const descEl = document.getElementById('winner-hand-desc');
+            if (winners.length === 1) {
+                titleEl.textContent = `${winners[0].player.name} gagne !`;
+                descEl.textContent = winners[0].eval.name;
+            } else {
+                titleEl.textContent = `Égalité : ${winners.map(w => w.player.name).join(' & ')}`;
+                descEl.textContent = winners[0].eval.name;
+            }
+
+            document.getElementById('winner-best-cards').innerHTML = winners[0].eval.bestCards.map(c => renderCardHTML(c, 'sm', true)).join('');
+            document.getElementById('winner-banner').classList.remove('hidden');
+
+            document.getElementById('ranking-list').innerHTML = ranking.map(r => `
+                <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl ${r.place === 1 ? 'bg-amber-400/20 border border-amber-400/40' : 'bg-black/25 border border-white/5'}">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center font-black text-xs ${r.place === 1 ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-white'}">
+                            ${r.place === 1 ? '🏆' : r.place}
+                        </span>
+                        <div class="min-w-0">
+                            <div class="font-bold text-white text-sm truncate">${r.player.name}</div>
+                            <div class="text-xs ${r.place === 1 ? 'text-amber-300 font-semibold' : 'text-white/75'} truncate">${r.eval.name}</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-0.5 shrink-0">
+                        ${r.eval.bestCards.map(c => renderCardHTML(c, 'xs')).join('')}
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('ranking-section').classList.remove('hidden');
+
+            renderBoard();
+            renderPlayers();
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            renderCombos();
+            renderBoard();
+            renderPlayers();
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCardPicker(); });
+            document.getElementById('card-picker-modal').addEventListener('click', e => {
+                if (e.target.id === 'card-picker-modal') closeCardPicker();
+            });
+        });
+    </script>
+</body>
+</html>
